@@ -1,0 +1,17 @@
+{
+  "name": "legal-actions",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LegalActions Legal Management Module — standalone backend and frontend",
+  "scripts": {
+    "backend:install": "cd backend && npm install",
+    "frontend:install": "cd frontend && npm install",
+    "install:all": "npm run backend:install && npm run frontend:install",
+    "backend:dev": "cd backend && npm run dev",
+    "frontend:dev": "cd frontend && npm run dev",
+    "backend:seed": "cd backend && npm run db:seed",
+    "backend:verify": "cd backend && npm run verify",
+    "frontend:verify": "cd frontend && npm run verify",
+    "verify": "npm run backend:verify && npm run frontend:verify"
+  }
+}

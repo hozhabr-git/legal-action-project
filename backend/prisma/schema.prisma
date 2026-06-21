@@ -1,0 +1,364 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  LEGAL_ADMIN
+  LEGAL_MANAGER
+  LEGAL_COUNSEL
+  VIEWER
+}
+
+enum CaseType {
+  CIVIL
+  CRIMINAL
+  COMMERCIAL
+  LABOR
+  ADMINISTRATIVE
+  OTHER
+}
+
+enum CaseStatus {
+  OPEN
+  IN_PROGRESS
+  PENDING
+  CLOSED
+  ARCHIVED
+}
+
+enum CasePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ContractType {
+  SERVICE
+  EMPLOYMENT
+  NDA
+  LEASE
+  PROCUREMENT
+  OTHER
+}
+
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+  TERMINATED
+  RENEWAL_PENDING
+}
+
+enum NoticeStatus {
+  RECEIVED
+  UNDER_REVIEW
+  RESPONDED
+  CLOSED
+}
+
+enum NoticeType {
+  COURT
+  REGULATORY
+  INTERNAL
+  COUNTERPARTY
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum DocumentType {
+  CONTRACT
+  EVIDENCE
+  CORRESPONDENCE
+  COURT_FILING
+  NOTICE
+  OTHER
+}
+
+enum ActivityAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  UPLOAD
+  DOWNLOAD
+  REASSIGN
+  STATUS_CHANGED
+  OFFBOARD
+}
+
+enum EntityType {
+  CASE
+  CONTRACT
+  NOTICE
+  DEADLINE
+  TASK
+  DOCUMENT
+  DISCUSSION
+  FINANCIAL_RECORD
+  USER
+}
+
+enum FinancialRecordType {
+  INCOME
+  EXPENSE
+}
+
+enum DeadlineEntityType {
+  CASE
+  CONTRACT
+  NOTICE
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  module      String
+  action      String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String @id @default(cuid())
+  role         Role
+  permissionId String @map("permission_id")
+
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([role, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  firstName    String   @map("first_name")
+  lastName     String   @map("last_name")
+  role         Role     @default(VIEWER)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  ownedCases      Case[]     @relation("CaseOwner")
+  ownedContracts  Contract[] @relation("ContractOwner")
+  assignedTasks   Task[]     @relation("TaskAssignee")
+  createdTasks    Task[]     @relation("TaskCreator")
+  assignedDeadlines Deadline[] @relation("DeadlineAssignee")
+  uploadedDocuments Document[]
+  activityLogs    ActivityLog[]
+  discussions     Discussion[]     @relation("DiscussionAuthor")
+  financialRecords FinancialRecord[] @relation("FinancialRecordCreator")
+
+  @@map("users")
+}
+
+model Case {
+  id               String       @id @default(cuid())
+  referenceCode    String       @unique @map("reference_code")
+  title            String
+  type             CaseType     @default(OTHER)
+  status           CaseStatus   @default(OPEN)
+  priority         CasePriority @default(MEDIUM)
+  description      String?
+  involvedParties  String?      @map("involved_parties")
+  courtName        String?      @map("court_name")
+  openedAt         DateTime     @default(now()) @map("opened_at")
+  closedAt         DateTime?    @map("closed_at")
+  ownerId          String       @map("owner_id")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  owner     User       @relation("CaseOwner", fields: [ownerId], references: [id])
+  contracts Contract[]
+  notices   Notice[]
+  deadlines Deadline[]
+  tasks     Task[]
+  documents Document[]
+  discussions Discussion[]
+  financialRecords FinancialRecord[]
+
+  @@map("cases")
+}
+
+model Contract {
+  id             String         @id @default(cuid())
+  title          String
+  type           ContractType   @default(OTHER)
+  counterparty   String
+  status         ContractStatus @default(DRAFT)
+  keyTerms       String?        @map("key_terms")
+  effectiveDate  DateTime?      @map("effective_date")
+  expirationDate DateTime?      @map("expiration_date")
+  renewalDate    DateTime?      @map("renewal_date")
+  ownerId        String         @map("owner_id")
+  caseId         String?        @map("case_id")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  owner     User       @relation("ContractOwner", fields: [ownerId], references: [id])
+  case      Case?      @relation(fields: [caseId], references: [id])
+  documents Document[]
+  deadlines Deadline[]
+  notices   Notice[]
+  financialRecords FinancialRecord[]
+
+  @@map("contracts")
+}
+
+model Notice {
+  id               String       @id @default(cuid())
+  title            String
+  content          String
+  type             NoticeType   @default(INTERNAL)
+  status           NoticeStatus @default(RECEIVED)
+  sender           String
+  receivedDate     DateTime     @map("received_date")
+  responseDeadline DateTime?    @map("response_deadline")
+  caseId           String?      @map("case_id")
+  contractId       String?      @map("contract_id")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  case     Case?     @relation(fields: [caseId], references: [id])
+  contract Contract? @relation(fields: [contractId], references: [id])
+  deadlines Deadline[]
+
+  @@map("notices")
+}
+
+model Deadline {
+  id          String             @id @default(cuid())
+  title       String
+  description String?
+  dueDate     DateTime           @map("due_date")
+  isCompleted Boolean            @default(false) @map("is_completed")
+  entityType  DeadlineEntityType @map("entity_type")
+  caseId      String?            @map("case_id")
+  contractId  String?            @map("contract_id")
+  noticeId    String?            @map("notice_id")
+  assigneeId  String?            @map("assignee_id")
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  case     Case?     @relation(fields: [caseId], references: [id])
+  contract Contract? @relation(fields: [contractId], references: [id])
+  notice   Notice?   @relation(fields: [noticeId], references: [id])
+  assignee User?     @relation("DeadlineAssignee", fields: [assigneeId], references: [id])
+
+  @@map("deadlines")
+}
+
+model Task {
+  id          String       @id @default(cuid())
+  title       String
+  description String?
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+  dueDate     DateTime?    @map("due_date")
+  caseId      String?      @map("case_id")
+  assigneeId  String?      @map("assignee_id")
+  creatorId   String       @map("creator_id")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  case     Case? @relation(fields: [caseId], references: [id])
+  assignee User? @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  creator  User  @relation("TaskCreator", fields: [creatorId], references: [id])
+
+  @@map("tasks")
+}
+
+model Document {
+  id           String       @id @default(cuid())
+  title        String
+  description  String?
+  fileName     String       @map("file_name")
+  filePath     String       @map("file_path")
+  mimeType     String       @map("mime_type")
+  size         Int          @default(0)
+  type         DocumentType @default(OTHER)
+  caseId       String?      @map("case_id")
+  contractId   String?      @map("contract_id")
+  uploadedById String       @map("uploaded_by_id")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  case       Case?     @relation(fields: [caseId], references: [id])
+  contract   Contract? @relation(fields: [contractId], references: [id])
+  uploadedBy User      @relation(fields: [uploadedById], references: [id])
+
+  @@map("documents")
+}
+
+model Discussion {
+  id        String   @id @default(cuid())
+  title     String
+  content   String
+  authorId  String   @map("author_id")
+  caseId    String?  @map("case_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  author User  @relation("DiscussionAuthor", fields: [authorId], references: [id])
+  case   Case? @relation(fields: [caseId], references: [id])
+
+  @@map("discussions")
+}
+
+model FinancialRecord {
+  id          String              @id @default(cuid())
+  title       String
+  amount      Int
+  type        FinancialRecordType
+  description String?
+  caseId      String?             @map("case_id")
+  contractId  String?             @map("contract_id")
+  createdById String              @map("created_by_id")
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+
+  case      Case?     @relation(fields: [caseId], references: [id])
+  contract  Contract? @relation(fields: [contractId], references: [id])
+  createdBy User      @relation("FinancialRecordCreator", fields: [createdById], references: [id])
+
+  @@map("financial_records")
+}
+
+model ActivityLog {
+  id         String         @id @default(cuid())
+  action     ActivityAction
+  entityType EntityType
+  entityId   String         @map("entity_id")
+  details    String?
+  userId     String?        @map("user_id")
+  createdAt  DateTime       @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@map("activity_logs")
+}

@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: legalactions-postgres-prod
+    environment:
+      POSTGRES_USER: legalactions
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-legalactions_prod_secret}
+      POSTGRES_DB: legalactions
+    volumes:
+      - postgres_data_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U legalactions']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - legalactions-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: legalactions-backend-prod
+    env_file:
+      - .env.production
+    environment:
+      DATABASE_URL: postgresql://legalactions:${POSTGRES_PASSWORD:-legalactions_prod_secret}@postgres:5432/legalactions?schema=public
+      NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - legalactions-network
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: /api
+    container_name: legalactions-frontend-prod
+    ports:
+      - '80:80'
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - legalactions-network
+
+volumes:
+  postgres_data_prod:
+
+networks:
+  legalactions-network:
+    driver: bridge
